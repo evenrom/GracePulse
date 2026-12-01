@@ -360,18 +360,28 @@ window.renderApp = function() {
       const kitchenPaid = Number(state.settings.Kitchen_Paid) || 6850;
       const appliancesTotal = Number(state.settings.Appliances_Total) || 11392;
       const appliancesPaid = Number(state.settings.Appliances_Paid) || 2848;
-      const aviviRemaining = Math.max(0, kitchenTotal - kitchenPaid) + Math.max(0, appliancesTotal - appliancesPaid);
-      const savingsFromRows = (state.savingsUpdates || []).reduce((sum, row) => sum + (Number(row.Current_Savings) || 0), 0);
+      const kitchenRemaining = Math.max(0, kitchenTotal - kitchenPaid);
+      const appliancesRemaining = Math.max(0, appliancesTotal - appliancesPaid);
+      const aviviRemaining = kitchenRemaining + appliancesRemaining;
+      const savingsByName = new Map();
+      for (const row of state.savingsUpdates || []) {
+        const amount = Number(row.Current_Savings);
+        if (!Number.isFinite(amount) || amount === 0) continue;
+        const name = String(row.Note ?? '').trim() || 'ללא שם';
+        savingsByName.set(name, (savingsByName.get(name) ?? 0) + amount);
+      }
+      const savingsFromRows = [...savingsByName.values()].reduce((sum, amount) => sum + amount, 0);
       const dedicatedSavings = Number.isFinite(Number(state.aggregates.dedicatedSavings))
         ? Number(state.aggregates.dedicatedSavings)
         : savingsFromRows;
       const savingsGap = aviviRemaining - dedicatedSavings;
-      document.getElementById('avivi-remaining').textContent = formatILS(aviviRemaining);
+      document.getElementById('kitchen-remaining').textContent = formatILS(kitchenRemaining);
+      document.getElementById('appliances-remaining').textContent = formatILS(appliancesRemaining);
       document.getElementById('dedicated-savings').textContent = formatILS(dedicatedSavings);
-      document.getElementById('savings-gap-label').textContent = savingsGap >= 0 ? 'חסר ליעד' : 'עודף מול היעד';
-      document.getElementById('savings-gap').textContent = formatILS(Math.abs(savingsGap));
-      document.getElementById('savings-gap').className = savingsGap > 0 ? 'text-danger' : 'text-success';
-      document.getElementById('avivi-breakdown').textContent = `מטבח: ${formatILS(kitchenTotal - kitchenPaid)} נותרו · מכשירי חשמל: ${formatILS(appliancesTotal - appliancesPaid)} נותרו`;
+      document.getElementById('savings-breakdown').innerHTML = [...savingsByName].map(([name, amount]) =>
+        `<li><span><bdi>${escapeHtml(name)}</bdi></span><strong>${formatILS(amount)}</strong></li>`
+      ).join('');
+      document.getElementById('savings-status').textContent = savingsByName.size ? '' : 'אין חסכונות להצגה.';
 
       const baseIndex = Number(state.settings.Contractor_Base_Index) || 138.4;
       const linkageRate = Number(state.settings.Contractor_Linkage_Rate) || 0.5;
